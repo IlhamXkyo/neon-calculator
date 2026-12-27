@@ -1,0 +1,15 @@
+{
+  "name": "neon-calculator",
+  "version": "1.1.0",
+  "description": "Client-side basic and scientific calculator with a safe recursive-descent math parser and localStorage history.",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "npx --yes serve .",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check js/mathParser.js && node --check js/script.js"
+  }
+}

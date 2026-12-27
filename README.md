@@ -1,45 +1,39 @@
 # Neon Calculator
 
-A lightweight, client-side calculator web application with basic arithmetic and scientific functions.
+Kalkulator dasar dan ilmiah berbasis HTML, CSS, dan JavaScript murni dengan parser ekspresi matematika aman (tanpa `eval` maupun `new Function`) dan riwayat `localStorage`.
 
-![Neon Calculator Preview](assets/preview.png)
+Live demo: https://ilhamxkyo.github.io/neon-calculator/
 
-## Features
+![Neon Calculator Preview](assets/preview.webp)
 
-- Basic arithmetic operations: addition, subtraction, multiplication, division.
-- Scientific calculation mode: trigonometric functions (sin, cos, tan), square root, exponents, logarithms, and constants (pi, e).
-- Calculation history log stored locally in the browser.
-- Dark theme interface with neon glowing accents and responsive layout for mobile and desktop screens.
-- Keyboard shortcuts for rapid data entry.
-
-## Quick Start
-
-Open `index.html` directly in any modern web browser, or serve it using a lightweight local server:
+## Quickstart
 
 ```bash
-# Using Python
+git clone https://github.com/IlhamXkyo/neon-calculator.git
+cd neon-calculator
 python -m http.server 8000
-
-# Using Node.js
-npx serve .
 ```
 
-Navigate to `http://localhost:8000`.
+Buka `http://localhost:8000` di browser modern. Untuk verifikasi sintaks dan unit test parser matematika (Node.js 20+):
 
-## Keyboard Shortcuts
+```bash
+npm run check
+npm test
+```
 
-- `0` to `9`: Number input
-- `+`, `-`, `*`, `/`: Operators
-- `Enter` or `=`: Calculate result
-- `Escape` or `c`: Clear display
-- `Backspace`: Delete last character
+## Fitur
 
-## Tech Stack
+- Aritmatika dasar dengan prioritas operator, tanda kurung, pangkat (`^` / `xʸ`), dan modulo (`%`).
+- Fungsi ilmiah: trigonometri (`sin`, `cos`, `tan`, invers) dalam mode `Deg`, `Rad`, `Grad`, `log`, `ln`, akar kuadrat, kuadrat/kubik, faktorial, nilai absolut, dan kebalikan.
+- Memori (`MS`, `MR`, `MC`, `M+`) dan riwayat hingga 20 entri yang disimpan di `localStorage` dengan guard `try/catch`.
+- Parser ekspresi recursive-descent di `js/mathParser.js` yang menolak karakter non-matematika, titik desimal ganda, pembagian nol, dan tanda kurung tidak seimbang.
+- Input keyboard (`0`-`9`, `.`, `+`, `-`, `*`, `/`, `(`, `)`, `^`, `%`, `Enter`/`=`, `Escape`/`c`, `Backspace`).
 
-- HTML5
-- CSS3 (Flexbox, CSS Grid, Custom Properties)
-- Vanilla JavaScript (ES6+)
+## Batasan
 
-## License
+- Fungsi ilmiah (`sin`, `cos`, `sqrt`, dll.) beroperasi pada nilai tunggal yang sedang tampil, bukan disisipkan sebagai sub-ekspresi.
+- Font Google (`Inter`) dimuat dari CDN jika online.
 
-MIT License. See LICENSE file for details.
+## Lisensi
+
+MIT. Lihat [LICENSE](LICENSE).

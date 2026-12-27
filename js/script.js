@@ -1,72 +1,138 @@
-let display = document.getElementById('result');
-let history = document.getElementById('history');
-let historyList = document.getElementById('historyList');
-let memoryIndicator = document.getElementById('memoryIndicator');
-let currentInput = '';
-let lastResult = '';
-let memory = 0;
-let calculationHistory = [];
+const HISTORY_STORAGE_KEY = 'neon_calculator_history';
+const display = document.getElementById('result');
+const historyEl = document.getElementById('history');
+const historyList = document.getElementById('historyList');
+const memoryIndicator = document.getElementById('memoryIndicator');
 
-// Animasi tombol
-function addButtonAnimation(button) {
-    button.classList.add('btn-clicked');
-    setTimeout(() => {
-        button.classList.remove('btn-clicked');
-    }, 200);
+let currentInput = '';
+let pendingOp = null; // { type: 'powY' | 'mod', left: number }
+let memory = 0;
+let calculationHistory = loadHistory();
+
+function loadHistory() {
+    try {
+        const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.slice(0, 20).map(String) : [];
+    } catch {
+        return [];
+    }
 }
 
-// Override fungsi tombol dengan animasi
-const originalAppendNumber = appendNumber;
-appendNumber = function(num) {
-    addButtonAnimation(event.target);
-    originalAppendNumber(num);
-};
+function saveHistory() {
+    try {
+        localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(calculationHistory.slice(0, 20)));
+    } catch {
+        // Ignore storage errors in restricted browsing modes
+    }
+}
 
-const originalAppendOperator = appendOperator;
-appendOperator = function(op) {
-    addButtonAnimation(event.target);
-    originalAppendOperator(op);
-};
+function addButtonAnimation(button) {
+    if (!button || !button.classList || !button.classList.contains('btn')) return;
+    button.classList.add('btn-clicked');
+    setTimeout(() => button.classList.remove('btn-clicked'), 200);
+}
 
-const originalCalculateFunction = calculateFunction;
-calculateFunction = function(func) {
-    addButtonAnimation(event.target);
-    originalCalculateFunction(func);
-};
+function getLastNumberSegment(input) {
+    const parts = input.split(/[+\-*/%^()]/);
+    return parts[parts.length - 1] || '';
+}
 
-function appendNumber(num) {
+function appendNumber(num, sourceBtn) {
+    addButtonAnimation(sourceBtn || null);
     if (num === 'pi') {
         currentInput += Math.PI.toString();
     } else if (num === 'e') {
         currentInput += Math.E.toString();
+    } else if (num === '.') {
+        const lastSegment = getLastNumberSegment(currentInput);
+        if (lastSegment.includes('.')) return;
+        currentInput += lastSegment === '' ? '0.' : '.';
     } else {
         currentInput += num;
     }
     updateDisplay();
 }
 
-function appendOperator(op) {
+function isOperator(char) {
+    return ['+', '-', '*', '/', '^', '%'].includes(char);
+}
+
+function appendOperator(op, sourceBtn) {
+    addButtonAnimation(sourceBtn || null);
     if (op === '(' || op === ')') {
         currentInput += op;
     } else if (currentInput && !isOperator(currentInput.slice(-1))) {
         currentInput += op;
+    } else if (!currentInput && op === '-') {
+        currentInput = '-';
     }
     updateDisplay();
 }
 
-function isOperator(char) {
-    return ['+', '-', '*', '/', '(', ')'].includes(char);
+function getAngleMode() {
+    const checked = document.querySelector('input[name="mode"]:checked');
+    return checked ? checked.value : 'deg';
 }
 
-function calculateFunction(func) {
-    if (!currentInput && func !== 'factorial' && func !== 'powY') {
+function trigonometricFunction(func, num) {
+    let angle = num;
+    const mode = getAngleMode();
+    if (mode === 'deg') angle = num * (Math.PI / 180);
+    else if (mode === 'grad') angle = num * (Math.PI / 200);
+
+    if (func === 'sin') return Math.sin(angle);
+    if (func === 'cos') return Math.cos(angle);
+    return Math.tan(angle);
+}
+
+function inverseTrigonometricFunction(func, num) {
+    let result;
+    if (func === 'asin') result = Math.asin(num);
+    else if (func === 'acos') result = Math.acos(num);
+    else result = Math.atan(num);
+
+    const mode = getAngleMode();
+    if (mode === 'deg') result *= 180 / Math.PI;
+    else if (mode === 'grad') result *= 200 / Math.PI;
+    return result;
+}
+
+function factorial(n) {
+    if (n < 0 || !Number.isInteger(n)) return NaN;
+    if (n > 170) return Infinity;
+    let result = 1;
+    for (let i = 2; i <= n; i++) result *= i;
+    return result;
+}
+
+function calculateFunction(func, sourceBtn) {
+    addButtonAnimation(sourceBtn || null);
+    if (!currentInput) return;
+
+    if (func === 'powY' || func === 'mod') {
+        const base = Number(currentInput);
+        if (!Number.isFinite(base)) {
+            showError('Hasil tidak valid');
+            return;
+        }
+        pendingOp = { type: func, left: base };
+        const symbol = func === 'powY' ? '^' : '%';
+        historyEl.textContent = `${base} ${symbol} `;
+        currentInput = '';
+        updateDisplay();
         return;
     }
 
-    let num = parseFloat(currentInput) || 0;
-    let result;
+    const num = Number(currentInput);
+    if (!Number.isFinite(num)) {
+        showError('Hasil tidak valid');
+        return;
+    }
 
-    switch(func) {
+    let result;
+    switch (func) {
         case 'sin':
         case 'cos':
         case 'tan':
@@ -92,12 +158,6 @@ function calculateFunction(func) {
         case 'pow3':
             result = Math.pow(num, 3);
             break;
-        case 'powY':
-            addToHistory(currentInput + ' ^ ');
-            history.innerHTML = currentInput + ' ^ ';
-            currentInput = '';
-            lastResult = 'powY';
-            return;
         case 'factorial':
             result = factorial(num);
             break;
@@ -107,78 +167,29 @@ function calculateFunction(func) {
         case 'reciprocal':
             result = 1 / num;
             break;
-        case 'mod':
-            addToHistory(currentInput + ' % ');
-            history.innerHTML = currentInput + ' % ';
-            currentInput = '';
-            lastResult = 'mod';
-            return;
     }
 
-    if (result !== undefined) {
-        if (isNaN(result) || !isFinite(result)) {
-            showError('Hasil tidak valid');
-        } else {
-            currentInput = result.toString();
-            updateDisplay();
-        }
+    if (result === undefined || Number.isNaN(result) || !Number.isFinite(result)) {
+        showError('Hasil tidak valid');
+        return;
     }
-}
-
-function trigonometricFunction(func, num) {
-    let angle = num;
-    const mode = document.querySelector('input[name="mode"]:checked').value;
-    
-    if (mode === 'deg') {
-        angle = num * (Math.PI / 180);
-    } else if (mode === 'grad') {
-        angle = num * (Math.PI / 200);
-    }
-    
-    switch(func) {
-        case 'sin': return Math.sin(angle);
-        case 'cos': return Math.cos(angle);
-        case 'tan': return Math.tan(angle);
-    }
-}
-
-function inverseTrigonometricFunction(func, num) {
-    let result;
-    switch(func) {
-        case 'asin': result = Math.asin(num); break;
-        case 'acos': result = Math.acos(num); break;
-        case 'atan': result = Math.atan(num); break;
-    }
-    
-    const mode = document.querySelector('input[name="mode"]:checked').value;
-    if (mode === 'deg') {
-        result = result * (180 / Math.PI);
-    } else if (mode === 'grad') {
-        result = result * (200 / Math.PI);
-    }
-    
-    return result;
-}
-
-function factorial(n) {
-    if (n < 0) return NaN;
-    if (n === 0 || n === 1) return 1;
-    if (n > 170) return Infinity;
-    if (!Number.isInteger(n)) return NaN;
-    
-    let result = 1;
-    for (let i = 2; i <= n; i++) {
-        result *= i;
-    }
-    return result;
+    const label = `${func}(${num}) = ${result}`;
+    historyEl.textContent = label;
+    addToHistory(label);
+    currentInput = result.toString();
+    updateDisplay();
 }
 
 function toggleSign() {
-    if (currentInput) {
-        let num = parseFloat(currentInput);
-        currentInput = (num * -1).toString();
-        updateDisplay();
-    }
+    if (!currentInput) return;
+    const match = currentInput.match(/^(.*?)(-?\d*\.?\d+)$/);
+    if (!match) return;
+    const prefix = match[1];
+    const numStr = match[2];
+    currentInput = numStr.startsWith('-')
+        ? `${prefix}${numStr.slice(1)}`
+        : `${prefix}-${numStr}`;
+    updateDisplay();
 }
 
 function deleteLast() {
@@ -188,23 +199,18 @@ function deleteLast() {
 
 function clearAll() {
     currentInput = '';
-    history.innerHTML = '';
-    lastResult = '';
+    pendingOp = null;
+    historyEl.textContent = '';
     updateDisplay();
 }
 
 function updateDisplay() {
     display.value = currentInput || '0';
-    // Tambahkan efek glow berdasarkan nilai
-    if (currentInput.length > 10) {
-        display.style.fontSize = '32px';
-    } else {
-        display.style.fontSize = '42px';
-    }
+    display.style.fontSize = currentInput.length > 10 ? '32px' : '42px';
 }
 
 function showError(message) {
-    display.value = 'Error';
+    display.value = message || 'Error';
     display.style.color = '#ef4444';
     setTimeout(() => {
         display.value = currentInput || '0';
@@ -214,40 +220,41 @@ function showError(message) {
 
 function addToHistory(entry) {
     calculationHistory.unshift(entry);
-    if (calculationHistory.length > 10) {
+    if (calculationHistory.length > 20) {
         calculationHistory.pop();
     }
+    saveHistory();
     updateHistoryPanel();
 }
 
 function updateHistoryPanel() {
-    historyList.innerHTML = '';
-    calculationHistory.forEach(item => {
+    historyList.replaceChildren();
+    calculationHistory.forEach((item) => {
         const historyItem = document.createElement('div');
         historyItem.className = 'history-item';
         historyItem.textContent = item;
-        historyItem.onclick = () => {
-            currentInput = item.split('=')[0].trim();
-            updateDisplay();
-        };
+        historyItem.addEventListener('click', () => {
+            if (item.includes('=')) {
+                currentInput = item.split('=')[0].trim();
+                pendingOp = null;
+                updateDisplay();
+            }
+        });
         historyList.appendChild(historyItem);
     });
 }
 
-// Memory Functions
 function memoryStore() {
-    if (currentInput) {
-        memory = parseFloat(currentInput);
-        memoryIndicator.style.display = 'block';
-        addToHistory(`M → ${memory}`);
-    }
+    const val = Number(currentInput);
+    if (!Number.isFinite(val) || currentInput === '') return;
+    memory = val;
+    memoryIndicator.style.display = 'block';
+    addToHistory(`M = ${memory}`);
 }
 
 function memoryRecall() {
-    if (memory !== 0) {
-        currentInput = memory.toString();
-        updateDisplay();
-    }
+    currentInput = memory.toString();
+    updateDisplay();
 }
 
 function memoryClear() {
@@ -257,108 +264,81 @@ function memoryClear() {
 }
 
 function memoryAdd() {
-    if (currentInput) {
-        memory += parseFloat(currentInput);
-        memoryIndicator.style.display = 'block';
-        addToHistory(`M+ → ${memory}`);
-    }
+    const val = Number(currentInput);
+    if (!Number.isFinite(val) || currentInput === '') return;
+    memory += val;
+    memoryIndicator.style.display = 'block';
+    addToHistory(`M+ = ${memory}`);
 }
 
 function calculate() {
     if (!currentInput) return;
 
     try {
-        let expression = currentInput;
-        let calculationString = currentInput;
-        
-        // Handle special operations
-        if (lastResult === 'powY') {
-            let base = parseFloat(history.innerHTML.replace(' ^ ', ''));
-            let exponent = parseFloat(currentInput);
-            currentInput = Math.pow(base, exponent).toString();
-            calculationString = `${base} ^ ${exponent} = ${currentInput}`;
-            history.innerHTML = '';
-            lastResult = '';
-        } else if (lastResult === 'mod') {
-            let dividend = parseFloat(history.innerHTML.replace(' % ', ''));
-            let divisor = parseFloat(currentInput);
-            currentInput = (dividend % divisor).toString();
-            calculationString = `${dividend} % ${divisor} = ${currentInput}`;
-            history.innerHTML = '';
-            lastResult = '';
-        } else {
-            // Evaluate regular expression
-            expression = expression.replace(/×/g, '*').replace(/÷/g, '/');
-            
-            // Gunakan Function constructor untuk evaluasi yang aman
-            const result = new Function('return ' + expression)();
-            
-            if (isNaN(result) || !isFinite(result)) {
-                throw new Error('Hasil tidak valid');
+        let result;
+        let calculationString;
+
+        if (pendingOp) {
+            const right = Number(currentInput);
+            if (!Number.isFinite(right)) throw new Error('Invalid operand');
+            if (pendingOp.type === 'powY') {
+                result = Math.pow(pendingOp.left, right);
+                calculationString = `${pendingOp.left} ^ ${right} = ${result}`;
+            } else {
+                if (right === 0) throw new Error('Modulo by zero');
+                result = pendingOp.left % right;
+                calculationString = `${pendingOp.left} % ${right} = ${result}`;
             }
-            
+            pendingOp = null;
+        } else {
+            result = window.SafeMathParser.evaluateExpression(currentInput);
             calculationString = `${currentInput} = ${result}`;
-            currentInput = result.toString();
         }
-        
+
+        if (!Number.isFinite(result)) throw new Error('Hasil tidak valid');
+        currentInput = result.toString();
         addToHistory(calculationString);
-        history.innerHTML = calculationString;
+        historyEl.textContent = calculationString;
         updateDisplay();
-        
-    } catch (error) {
+    } catch {
+        pendingOp = null;
         showError('Error');
         currentInput = '';
     }
 }
 
-// Keyboard support dengan animasi
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.btn');
+    if (btn) addButtonAnimation(btn);
+});
+
 document.addEventListener('keydown', (e) => {
+    if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'radio') return;
     const key = e.key;
     const buttons = document.querySelectorAll('.btn');
-    
-    // Cari tombol yang sesuai dan beri animasi
-    buttons.forEach(button => {
-        if (button.textContent === key || 
+    buttons.forEach((button) => {
+        if (
+            button.textContent === key ||
             (key === 'Enter' && button.textContent === '=') ||
-            (key === 'Escape' && button.textContent === 'C')) {
+            (key === 'Escape' && button.textContent === 'C')
+        ) {
             addButtonAnimation(button);
         }
     });
-    
-    if (key >= '0' && key <= '9') {
+
+    if ((key >= '0' && key <= '9') || key === '.') {
         appendNumber(key);
-    } else if (key === '.') {
-        appendNumber('.');
-    } else if (key === '+' || key === '-' || key === '*' || key === '/') {
-        appendOperator(key);
-    } else if (key === '(' || key === ')') {
+    } else if (['+', '-', '*', '/', '(', ')', '^', '%'].includes(key)) {
         appendOperator(key);
     } else if (key === 'Enter' || key === '=') {
         e.preventDefault();
         calculate();
-    } else if (key === 'Escape') {
+    } else if (key === 'Escape' || key.toLowerCase() === 'c') {
         clearAll();
     } else if (key === 'Backspace') {
         deleteLast();
     }
 });
 
-// Initialize
+updateHistoryPanel();
 clearAll();
-
-// Tambahkan efek loading simulasi
-window.addEventListener('load', () => {
-    document.body.classList.add('loaded');
-});
-
-// Efek hover modern untuk semua tombol
-document.querySelectorAll('.btn').forEach(btn => {
-    btn.addEventListener('mousemove', (e) => {
-        const rect = btn.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
-        
-        btn.style.setProperty('--mouse-x', `${x}px`);
-        btn.style.setProperty('--mouse-y', `${y}px`);
-    });
-});

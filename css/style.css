@@ -596,3 +596,22 @@ main {
     max-width: 550px;
     margin: 0 auto;
 }
+
+#result {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body::before,
+    .display::after,
+    .memory-indicator,
+    .calculator::after,
+    .btn-clicked {
+        animation: none !important;
+    }
+    .btn,
+    .history-item,
+    #result {
+        transition: none !important;
+    }
+}
